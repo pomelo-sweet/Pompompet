@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌宠电脑阅览版 · preview</title>
+<script>
+// ===== 自检层：浏览器有问题时把错误直接显示在页面上，不再白屏 =====
+(function () {
+  var errBox = null;
+  function show(msg) {
+    if (!errBox) {
+      errBox = document.createElement('div');
+      errBox.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a2d2d;color:#fff;padding:10px 16px;font-size:13px;line-height:1.6;white-space:pre-wrap;';
+      document.body.appendChild(errBox);
+    }
+    errBox.textContent = '⚠ 页面遇到问题：\n' + msg;
+  }
+  window.onerror = function (msg, src, line) {
+    show('JS 报错：' + msg + '\n位置：' + (src || '') + ' 第 ' + line + ' 行\n\n如果看到这行字，说明浏览器太旧，请用 Chrome 或 Edge 打开。');
+    return false;
+  };
+  // 旧内核（IE 模式）检测
+  if (document.documentMode || !window.addEventListener || !window.URL || !window.localStorage) {
+    show('你的浏览器太旧（可能是 IE 内核/兼容模式），请改用 Chrome 或 Microsoft Edge 打开本文件。\n\n右键本文件 → 打开方式 → 选择 Chrome 或 Edge。');
+  }
+})();
+</script>
+<style>
+  :root {
+    --cream: #FFE9A8; --brown: #7A4A21; --bg: #FFF8E7; --ink: #5A4632;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; min-height: 100vh;
+  }
+  /* 左侧控制面板 */
+  .panel {
+    width: 340px; padding: 20px; background: #fff; border-right: 2px solid #f0e0c0;
+    overflow-y: auto; max-height: 100vh;
+  }
+  .panel h1 { font-size: 20px; color: var(--brown); margin: 0 0 16px; }
+  .panel h2 { font-size: 15px; color: var(--brown); margin: 18px 0 8px; }
+  .panel label { font-size: 13px; display: block; margin: 8px 0 4px; }
+  .panel input[type="file"] { font-size: 12px; width: 100%; }
+  .panel input[type="number"], .panel textarea {
+    width: 100%; border: 1px solid #e0cfa8; border-radius: 8px; padding: 8px;
+    font-size: 13px; font-family: inherit; color: var(--ink); background: #fffdf7;
+  }
+  .panel textarea { min-height: 60px; resize: vertical; }
+  .btn {
+    display: inline-block; border: none; border-radius: 20px; padding: 9px 16px;
+    background: var(--cream); color: var(--brown); font-size: 14px; cursor: pointer;
+    margin-top: 10px; font-weight: bold;
+  }
+  .btn:hover { background: #ffe2a0; }
+  .btn.primary { background: var(--brown); color: #fff; }
+  .hint { font-size: 12px; color: #a08c6a; margin-top: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  /* 右侧预览区 */
+  .stage {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; padding: 40px;
+  }
+  .pet-wrap { position: relative; width: 200px; height: 220px; }
+  #pet { width: 160px; height: 160px; display: block; margin: 20px auto 0; animation: breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  #bubble {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    background: #fff; border-radius: 18px; padding: 8px 14px; font-size: 13px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15); white-space: nowrap; display: none;
+    max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+  }
+  #food {
+    position: absolute; top: 30px; right: -10px; width: 56px; height: 56px;
+    object-fit: contain; display: none;
+  }
+  #fullness { font-size: 14px; color: #FF5A7A; margin-top: 12px; font-weight: bold; }
+  #countdown { font-size: 13px; color: #a08c6a; margin-top: 6px; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.75); color: #fff; padding: 10px 18px; border-radius: 20px;
+    font-size: 13px; display: none; z-index: 99; }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>🍮 桌宠电脑阅览版</h1>
+
+  <h2>① 宠物动图（GIF/PNG，任选）</h2>
+  <label>待机动图（idle，必填，否则用手绘版）</label>
+  <input type="file" id="fileIdle" accept="image/*">
+  <label>开心动图（happy，可选）</label>
+  <input type="file" id="fileHappy" accept="image/*">
+  <label>吃东西动图（eat，可选）</label>
+  <input type="file" id="fileEat" accept="image/*">
+
+  <h2>② 食物图片（可多张，喂食随机弹一张）</h2>
+  <input type="file" id="fileFood" accept="image/*" multiple>
+
+  <h2>③ 试玩</h2>
+  <button class="btn" id="btnSay">💬 说话</button>
+  <button class="btn" id="btnFeed">🍰 喂食</button>
+  <div id="fullness">❤ 5/5</div>
+  <div id="countdown"></div>
+
+  <h2>④ 提醒间隔（分钟，测试可填 0.1）</h2>
+  <div class="row">
+    <input type="number" id="remindMin" value="25" min="0.05" step="0.05">
+    <button class="btn primary" id="btnApplyRemind">应用</button>
+  </div>
+
+  <h2>⑤ 台词编辑（每行一句）</h2>
+  <label>日常台词</label>
+  <textarea id="msgs"></textarea>
+  <label>提醒台词</label>
+  <textarea id="remindMsgs"></textarea>
+  <label>喂食台词</label>
+  <textarea id="eatMsgs"></textarea>
+  <label>饥饿台词</label>
+  <textarea id="hungryMsgs"></textarea>
+
+  <h2>⑥ 导出 config.json</h2>
+  <p class="hint">下载后放进手机版项目的 app/src/main/assets/config.json（或直接在手机版「设置」里改台词）。</p>
+  <button class="btn primary" id="btnExport">⬇ 导出 config.json</button>
+</div>
+
+<div class="stage">
+  <div class="pet-wrap">
+    <div id="bubble"></div>
+    <img id="food" alt="食物">
+    <img id="pet" alt="桌宠">
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+// ---------- 默认台词（与手机版 config.json 一致） ----------
+var DEFAULTS = {
+  remindMinutes: 25, fullnessMax: 5, fullnessDecayMinutes: 30, hungryThreshold: 1, eatDurationMs: 2200,
+  messages: ["汪！我来啦～", "加油！再坚持一下就能写完～", "累了吧？休息五分钟，我陪你", "不会的题慢慢来，你可以的！", "今天的你也很棒哦！", "写作业辛苦啦，喝口水吧～", "相信自己，冲鸭！", "最喜欢你啦 ❤"],
+  remindMessages: ["已经 25 分钟啦，让眼睛休息一下吧～", "盯屏幕这么久，起来走走、看看远方！", "该休息啦，闭眼五秒再继续～"],
+  eatMessages: ["啊呜～真好吃！", "谢谢投喂，我满血复活啦！", "这个也太美味了吧！"],
+  hungryMessages: ["我饿啦～可以喂我点吃的吗？", "肚子咕咕叫，求投喂～"]
+};
+
+// 手绘兜底布丁狗（SVG）
+var HAND_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">'
+  + '<ellipse cx="44" cy="66" rx="20" ry="34" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5" transform="rotate(-18 44 66)"/>'
+  + '<ellipse cx="156" cy="66" rx="20" ry="34" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5" transform="rotate(18 156 66)"/>'
+  + '<ellipse cx="100" cy="104" rx="62" ry="58" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="100" cy="162" rx="44" ry="36" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="158" cy="176" rx="10" ry="9" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="28" cy="136" rx="12" ry="14" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="172" cy="136" rx="12" ry="14" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="82" cy="186" rx="16" ry="10" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<ellipse cx="118" cy="186" rx="16" ry="10" fill="#FFE9A8" stroke="#F2CF6B" stroke-width="2.5"/>'
+  + '<path d="M36 56 Q100 8 164 56 Z" fill="#A66B32"/>'
+  + '<rect x="32" y="50" width="136" height="12" rx="6" fill="#7A4A21"/>'
+  + '<circle cx="100" cy="26" r="6" fill="white"/>'
+  + '<ellipse cx="74" cy="100" rx="9" ry="9" fill="#2E2A26"/>'
+  + '<ellipse cx="126" cy="100" rx="9" ry="9" fill="#2E2A26"/>'
+  + '<circle cx="77" cy="96" r="3" fill="white"/>'
+  + '<circle cx="129" cy="96" r="3" fill="white"/>'
+  + '<ellipse cx="58" cy="118" rx="11" ry="7" fill="#FFA9A0" opacity="0.6"/>'
+  + '<ellipse cx="142" cy="118" rx="11" ry="7" fill="#FFA9A0" opacity="0.6"/>'
+  + '<circle cx="100" cy="114" r="4.5" fill="#2E2A26"/>'
+  + '<path d="M92 122 Q100 130 108 122" stroke="#2E2A26" stroke-width="3" fill="none" stroke-linecap="round"/>'
+  + '</svg>';
+var HAND_URL = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(HAND_SVG);
+
+// ---------- 状态 ----------
+var assets = { idle: null, happy: null, eat: null, foods: [] };
+var remindMin = 25;
+var lastRemindAt = Date.now();
+var fullness = 5, lastDecayAt = Date.now();
+var petEl = document.getElementById('pet');
+var bubbleEl = document.getElementById('bubble');
+var foodEl = document.getElementById('food');
+var fullnessEl = document.getElementById('fullness');
+
+function text(el) { return el.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
+function lines(arr) { return arr.join('\n'); }
+function msgs() { return text(document.getElementById('msgs')); }
+function remindMsgs() { return text(document.getElementById('remindMsgs')); }
+function eatMsgs() { return text(document.getElementById('eatMsgs')); }
+function hungryMsgs() { return text(document.getElementById('hungryMsgs')); }
+
+// 初次加载台词与间隔
+document.getElementById('msgs').value = lines(DEFAULTS.messages);
+document.getElementById('remindMsgs').value = lines(DEFAULTS.remindMessages);
+document.getElementById('eatMsgs').value = lines(DEFAULTS.eatMessages);
+document.getElementById('hungryMsgs').value = lines(DEFAULTS.hungryMessages);
+document.getElementById('remindMin').value = DEFAULTS.remindMinutes;
+loadState();
+
+function loadState() {
+  try {
+    var s = JSON.parse(localStorage.getItem('pompompet_preview') || '{}');
+    if (s.fullness !== undefined) fullness = s.fullness;
+    if (s.lastDecayAt) lastDecayAt = s.lastDecayAt;
+    if (s.lastRemindAt) lastRemindAt = s.lastRemindAt;
+  } catch (e) { /* 忽略损坏数据 */ }
+}
+function saveState() {
+  try {
+    localStorage.setItem('pompompet_preview', JSON.stringify({
+      fullness: fullness, lastDecayAt: lastDecayAt, lastRemindAt: lastRemindAt
+    }));
+  } catch (e) { /* 存储不可用时忽略 */ }
+}
+
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(function () { t.style.display = 'none'; }, 1800);
+}
+
+// ---------- 桌宠显示 ----------
+function setMode(mode) {
+  var src = assets[mode] || assets.idle || HAND_URL;
+  petEl.src = src;
+}
+
+function showBubble(text) {
+  bubbleEl.textContent = text;
+  bubbleEl.style.display = 'block';
+  clearTimeout(showBubble._h);
+  showBubble._h = setTimeout(function () { bubbleEl.style.display = 'none'; }, 2800);
+}
+
+function updateFullnessUI() {
+  fullnessEl.textContent = '❤ ' + fullness + '/' + DEFAULTS.fullnessMax;
+}
+
+function feed() {
+  petEl.src = assets.eat || assets.idle || HAND_URL;
+  var eatMs = DEFAULTS.eatDurationMs;
+  showBubble(pick(eatMsgs().length ? eatMsgs() : DEFAULTS.eatMessages));
+  if (assets.foods.length) {
+    foodEl.src = pick(assets.foods);
+    foodEl.style.display = 'block';
+    clearTimeout(feed._f);
+    feed._f = setTimeout(function () { foodEl.style.display = 'none'; }, eatMs);
+  }
+  fullness = Math.min(DEFAULTS.fullnessMax, fullness + 1);
+  updateFullnessUI(); saveState();
+  setTimeout(function () { setMode('idle'); }, eatMs);
+}
+
+// ---------- 素材上传 ----------
+function bindFile(id, key, multi) {
+  document.getElementById(id).addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    if (!files.length) return;
+    if (multi) {
+      files.forEach(function (f) { assets.foods.push(URL.createObjectURL(f)); });
+      toast('已添加 ' + files.length + ' 张食物图');
+    } else {
+      assets[key] = URL.createObjectURL(files[0]);
+      toast('已导入：' + (key === 'idle' ? '待机动图' : key === 'happy' ? '开心动图' : '吃东西动图'));
+      setMode(key);
+    }
+  });
+}
+bindFile('fileIdle', 'idle', false);
+bindFile('fileHappy', 'happy', false);
+bindFile('fileEat', 'eat', false);
+bindFile('fileFood', null, true);
+
+// ---------- 按钮 ----------
+document.getElementById('btnSay').addEventListener('click', function () {
+  showBubble(pick(msgs().length ? msgs() : DEFAULTS.messages));
+});
+document.getElementById('btnFeed').addEventListener('click', feed);
+document.getElementById('btnApplyRemind').addEventListener('click', function () {
+  var v = parseFloat(document.getElementById('remindMin').value);
+  if (!(v > 0)) { toast('请输入大于 0 的分钟数'); return; }
+  remindMin = v;
+  lastRemindAt = Date.now();
+  toast('提醒间隔已设为 ' + v + ' 分钟');
+});
+
+// 单击/双击桌宠模拟
+var lastClick = 0;
+petEl.addEventListener('click', function () {
+  var now = Date.now();
+  if (now - lastClick < 300) {
+    petEl.src = assets.happy || assets.idle || HAND_URL;
+    showBubble('嘿嘿，好开心～');
+    setTimeout(function () { setMode('idle'); }, 1200);
+    lastClick = 0;
+  } else {
+    lastClick = now;
+    showBubble(pick(msgs().length ? msgs() : DEFAULTS.messages));
+  }
+});
+
+// ---------- 每秒 tick：提醒 + 饱食度衰减 ----------
+setInterval(function () {
+  var now = Date.now();
+  // 提醒
+  var remindMs = remindMin * 60 * 1000;
+  if (now - lastRemindAt >= remindMs) {
+    lastRemindAt = now; saveState();
+    petEl.src = assets.happy || assets.idle || HAND_URL;
+    setTimeout(function () { setMode('idle'); }, 1200);
+    showBubble(pick(remindMsgs().length ? remindMsgs() : DEFAULTS.remindMessages));
+  }
+  // 饱食度衰减
+  var decayMs = DEFAULTS.fullnessDecayMinutes * 60 * 1000;
+  if (now - lastDecayAt >= decayMs) {
+    lastDecayAt = now;
+    fullness = Math.max(0, fullness - 1);
+    updateFullnessUI(); saveState();
+    if (fullness <= DEFAULTS.hungryThreshold) {
+      showBubble(pick(hungryMsgs().length ? hungryMsgs() : DEFAULTS.hungryMessages));
+    }
+  }
+  // 倒计时显示
+  var remainMs = lastRemindAt + remindMs - now;
+  var remainS = Math.max(0, Math.ceil(remainMs / 1000));
+  document.getElementById('countdown').textContent =
+    remainMs <= 0 ? '即将提醒…' : '距下次提醒：' + Math.floor(remainS / 60) + ' 分 ' + (remainS % 60) + ' 秒';
+}, 1000);
+
+// ---------- 导出 config.json ----------
+document.getElementById('btnExport').addEventListener('click', function () {
+  var config = {
+    remindMinutes: Math.max(1, Math.round(parseFloat(document.getElementById('remindMin').value) || 25)),
+    fullnessMax: DEFAULTS.fullnessMax,
+    fullnessDecayMinutes: DEFAULTS.fullnessDecayMinutes,
+    hungryThreshold: DEFAULTS.hungryThreshold,
+    eatDurationMs: DEFAULTS.eatDurationMs,
+    messages: msgs().length ? msgs() : DEFAULTS.messages,
+    remindMessages: remindMsgs().length ? remindMsgs() : DEFAULTS.remindMessages,
+    eatMessages: eatMsgs().length ? eatMsgs() : DEFAULTS.eatMessages,
+    hungryMessages: hungryMsgs().length ? hungryMsgs() : DEFAULTS.hungryMessages
+  };
+  var blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'config.json';
+  a.click();
+  toast('config.json 已导出');
+});
+
+// 初始显示
+setMode('idle');
+updateFullnessUI();
+</script>
+</body>
+</html>
